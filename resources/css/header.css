@@ -1,0 +1,118 @@
+.market-header {
+    position: relative;
+    z-index: 20;
+    color: white;
+    background: #4618ac;
+    box-shadow: 0 2px 6px #10002b44;
+}
+
+.market-header button, .market-tools, .market-brand, .market-header search,
+.market-locale, .market-actions, .market-links, .market-shortcuts {
+    display: flex;
+    align-items: center;
+}
+
+.market-header button {
+    justify-content: center;
+    gap: 5px;
+    min-height: 44px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.market-header button:hover, .market-header button[aria-expanded="true"] { color: #fad318; }
+.market-header svg { width: 25px; height: 25px; stroke-width: 1.4; flex: none; }
+.market-tools { height: 97px; gap: 20px; font-size: 14px; font-weight: 600; }
+
+.market-brand {
+    position: relative;
+    font-weight: 900;
+    font-size: 32px;
+    line-height: 1;
+    letter-spacing: -1.5px;
+    gap: 6px;
+}
+
+.market-brand svg { width: 49px; height: 49px; }
+.market-brand strong {
+    position: absolute;
+    right: 0;
+    top: calc(50% + 17px);
+    color: #ffdc35;
+    font-weight: 800;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.market-header search {
+    flex: 1;
+    min-width: 0;
+    max-width: 550px;
+    height: 57px;
+    border: 1px solid white;
+    gap: 9px;
+    padding: 0 15px;
+}
+
+.market-header search:focus-within { outline: 2px solid #fad318; }
+.market-header input { flex: 1; min-width: 0; height: 100%; font-size: 18px; font-weight: 700; outline: none; color-scheme: dark; }
+.market-header input::placeholder { color: #ffffffa8; }
+.market-locale { gap: 6px; white-space: nowrap; }
+.market-locale span { opacity: .8; font-weight: 400; }
+.market-locale i { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(#fdb913 33%, #006a44 33% 66%, #c1272d 66%); }
+.market-actions { margin-left: auto; }
+.market-actions button { min-width: 44px; }
+.market-actions button:last-child { padding: 0 10px; }
+.market-header .market-mobile-search { display: none; }
+.market-header nav { background: #32117e; }
+.market-links, .market-shortcuts { gap: 20px; }
+.market-links { position: relative; height: 50px; font-size: 16px; font-weight: 500; }
+.market-links > button { gap: 10px; }
+.market-shortcuts { overflow-x: auto; scrollbar-width: none; }
+
+#market-categories {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    background: #32117e;
+    padding: 8px 0;
+    width: min(300px, 100vw);
+    max-height: 70dvh;
+    overflow-y: auto;
+    box-shadow: 0 8px 24px #10002b66;
+}
+
+#market-categories button { justify-content: start; padding: 0 20px; width: 100%; }
+#market-categories button:hover { background: #210c53; }
+
+@media (max-width: 1023px) {
+    .market-header .market-tools { width: 100%; height: 55px; gap: 0; padding: 0 0 0 54px; }
+    .market-brand { font-size: 21px; gap: 4px; letter-spacing: -.8px; margin-right: auto; }
+    .market-brand svg { width: 32px; height: 32px; }
+    .market-brand strong { font-size: 8px; top: calc(50% + 11px); }
+    .market-header .market-mobile-search { display: flex; width: 44px; }
+    .market-header .market-actions { margin-left: 0; }
+    .market-actions button:last-child { padding: 0; }
+    .market-header search, .market-actions span, .market-locale, .market-shortcuts, .market-links > button span { display: none; }
+    .market-header search.is-open {
+        display: flex;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        width: 100%;
+        max-width: none;
+        height: 55px;
+        background: #32117e;
+    }
+    .market-header input { font-size: 16px; }
+    .market-header nav { position: absolute; inset: 0 auto 0 0; background: transparent; }
+    .market-header .market-links { height: 55px; width: 54px; }
+    .market-links > button { width: 100%; padding-left: 6px; }
+}
+
+@media (max-width: 350px) {
+    .market-header .market-tools { padding-left: 44px; }
+    .market-header .market-links { width: 44px; }
+    .market-header .market-mobile-search, .market-actions button { width: 40px; min-width: 40px; }
+}

@@ -1,0 +1,26 @@
+# Only application sources and build inputs belong in the Docker context.
+**
+!app/
+!artisan
+!bootstrap/
+!composer.json
+!composer.lock
+!config/
+!database/
+!deploy/start.sh
+!package.json
+!package-lock.json
+!public/
+!resources/
+!routes/
+!tsconfig*.json
+!vite.config.*
+
+bootstrap/cache/
+database/*.sqlite*
+public/build/
+public/hot
+public/storage/
+**/.env*
+**/*.key
+**/*.pem

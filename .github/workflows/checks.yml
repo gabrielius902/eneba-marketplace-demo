@@ -1,0 +1,68 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: eneba
+          POSTGRES_DB: eneba_test
+          POSTGRES_PASSWORD: disposable-ci
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U eneba -d eneba_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_DATABASE: eneba_test
+      DB_PASSWORD: disposable-ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: cp .env.example .env
+      - run: composer install --no-interaction --prefer-dist
+      - run: php artisan key:generate
+      - run: php artisan marketplace:initialize
+      - run: vendor/bin/pint --test
+      - run: php artisan test
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run test:e2e -- --workers=1
+      - run: docker build -t marketplace:ci .
+      - name: Verify the production image against the disposable PostgreSQL service
+        run: |
+          set -euo pipefail
+          export MARKETPLACE_SECRET="$(openssl rand -hex 32)"
+          docker run -d --name marketplace --network host \
+            -e MARKETPLACE_SECRET -e DB_PASSWORD -e DB_DATABASE -e DB_HOST=127.0.0.1 \
+            -e DB_PORT=55432 -e DB_USERNAME=eneba -e PORT=8090 \
+            -e RENDER_EXTERNAL_URL=https://marketplace.example.test \
+            -e INITIALIZE_MARKETPLACE=true marketplace:ci
+          trap 'docker logs marketplace; docker rm -f marketplace' EXIT
+          base=http://127.0.0.1:8090
+          curl --retry 15 --retry-delay 2 --retry-connrefused -fsS "$base/api/health" | jq -e '.status == "ok"'
+          curl -fsS "$base/api/home" | jq -e '.products | length == 48'
+          curl -fsS -H 'X-Forwarded-Proto: https' -H 'Host: marketplace.example.test' \
+            "$base/products/ashen-crown-standard-steam-global" > /tmp/marketplace.html
+          grep -q 'https://marketplace.example.test/build/assets/' /tmp/marketplace.html
+          asset=$(docker exec marketplace cat public/build/manifest.json | jq -er '."resources/js/app.tsx".file')
+          curl -fsS "$base/build/$asset" -o /dev/null
+          docker exec marketplace test ! -f .env
