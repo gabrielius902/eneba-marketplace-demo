@@ -1,10 +1,52 @@
 name: Checks
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '19 5 * * 2'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
+  php-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check PHP source with Semgrep
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src \
+            semgrep/semgrep@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 \
+            semgrep scan --config p/php --metrics=off --disable-version-check --error --severity ERROR \
+            app bootstrap config database public routes
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       DB_DATABASE: eneba_test
     steps:
@@ -15,17 +57,18 @@ jobs:
           echo "::add-mask::$POSTGRES_PASSWORD"
           echo "DB_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
           docker run -d --name ci-db -p 127.0.0.1:55432:5432 \
-            -e POSTGRES_USER=eneba -e POSTGRES_DB="$DB_DATABASE" -e POSTGRES_PASSWORD postgres:17
+            -e POSTGRES_USER=eneba -e POSTGRES_DB="$DB_DATABASE" -e POSTGRES_PASSWORD \
+            postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
           timeout 90 bash -c 'until docker exec ci-db pg_isready -h 127.0.0.1 -U eneba -d eneba_test; do sleep 2; done'
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
           extensions: pdo_pgsql
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -45,6 +88,12 @@ jobs:
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run test:e2e -- --workers=1
       - run: docker build -t marketplace:ci .
+      - name: Scan the production image for fixable high and critical vulnerabilities
+        run: |
+          docker save marketplace:ci -o "$RUNNER_TEMP/marketplace.tar"
+          docker run --rm -v "$RUNNER_TEMP/marketplace.tar:/image.tar:ro" \
+            anchore/grype@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
+            docker-archive:/image.tar --only-fixed --fail-on high
       - name: Verify the production image against the disposable PostgreSQL service
         run: |
           set -euo pipefail

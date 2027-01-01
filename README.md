@@ -1,6 +1,8 @@
 # Digital games marketplace
 
-Read the [security review and release checks](SECURITY.md) before publishing. Use fictional account details. Checkout allows ten attempts per buyer per minute, including declines and validation failures.
+[Live demo](https://eneba-marketplace-demo-wxx4.onrender.com) · [CI checks](https://github.com/gabrielius902/eneba-marketplace-demo/actions) · [Security review](SECURITY.md)
+
+The free demo database expires on January 31, 2027 at 20:35 UTC. The first request after inactivity may take a minute. Use fictional account details. Checkout allows ten attempts per buyer per minute, including declines and validation failures.
 
 Open http://127.0.0.1:8000/ for the PostgreSQL storefront. Upcoming work is documented in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
