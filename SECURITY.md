@@ -21,12 +21,20 @@ This review covers the Laravel application, React storefront, PostgreSQL queries
 - No live API key was identified in the tracked source or initial commit. The private conversation, local tools, logs and real environment file are excluded from Git and Docker. Keep credentials out of frontend variables, test fixtures and screenshots. If a real credential is ever exposed, revoke it at its provider before cleaning history.
 - The supplied robots.txt refers to Eneba's own sitemaps. It directs crawlers. Authorization remains necessary for every private resource.
 
+## Release controls
+
+The Checks workflow runs on pull requests, pushes to main, a weekly schedule and manual dispatch. The verify job runs the test suites, builds the production image, checks it with Grype and starts it against disposable PostgreSQL. Grype reads a saved image archive without access to the Docker socket. Fixable high or critical findings block the job. Review advisories without a fix separately.
+
+CodeQL analyzes TypeScript and GitHub Actions and sends results to GitHub code scanning. Only those jobs request security event write permission. Semgrep checks PHP source with the registry PHP rules and blocks error-level findings. Investigate failed checks before merging. Check the Security tab for CodeQL findings even when analysis succeeds.
+
+Dependabot checks npm, Composer, Docker and GitHub Actions weekly. Review changes before merging, including immutable action and image references. For images embedded in shell commands, refresh the PostgreSQL, Semgrep and Grype digests manually from the official registries and rerun CI. Keep pull requests free of deployment credentials.
+
 ## Remaining release checks
 
 1. Run the Linux workflow and production container checks. Verify HTTPS redirects, cookie flags, origin handling, and actual client IP behavior through the hosting proxy. The current proxy configuration trusts forwarded protocol only. Shared proxy addresses can group login attempts. Confirm the provider's forwarding rules before changing trust settings.
 2. Verify the hosted database is private, check the actual connection's TLS configuration, and ensure the generated application secret stays stable after a restart. Separate migration and runtime database roles before using real customer data. The demo currently performs migrations at startup.
 3. Keep the demo separate from real accounts and payments. Multiple accounts can still consume finite stock. Monitor the remaining demo inventory. No shared cooldown applies. Existing account data is unchanged. Reintroducing real registration would require an address verification and recovery design.
-4. Repeat dependency audits and scan the final container and its operating system packages. The lockfile audits do not cover the image. Review and pin production image digests and CI action revisions as part of release maintenance.
+4. Review the scheduled checks, refresh pins and inspect open advisories. Render rebuilds the same Dockerfile from source. Packages installed by apt may differ from the CI build.
 5. Inspect redirects, cookies, headers and receipt access after a cold start. Keep access logs private and check that application and provider logs omit credentials, session tokens and keys.
 
 ## Authorization and query review
