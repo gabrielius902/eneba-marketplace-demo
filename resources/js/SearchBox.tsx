@@ -20,6 +20,10 @@ export default function SearchBox({ input, initial, expanded, close }: Props) {
     const term = draft.trim();
 
     useEffect(() => {
+        if (index >= 0) document.getElementById('suggestion-' + index)?.scrollIntoView({ block: 'nearest' });
+    }, [index]);
+
+    useEffect(() => {
         setDraft(initial);
         setActive(false);
     }, [initial]);
@@ -56,7 +60,7 @@ export default function SearchBox({ input, initial, expanded, close }: Props) {
         <input ref={input} type="search" maxLength={100} aria-label="Search products" value={draft}
             aria-autocomplete="list" aria-controls="suggestions"
             aria-activedescendant={visible && index >= 0 ? 'suggestion-' + index : undefined}
-            placeholder="Search for games, top-ups and more"
+            placeholder="Search for games"
             onFocus={() => setActive(true)} onBlur={() => setActive(false)}
             onChange={event => { setDraft(event.target.value); setActive(true); }}
             onKeyDown={event => {

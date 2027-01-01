@@ -25,3 +25,5 @@ services:
         value: "true"
       - key: SESSION_SECURE_COOKIE
         value: "true"
+      - key: SESSION_ENCRYPT
+        value: "true"

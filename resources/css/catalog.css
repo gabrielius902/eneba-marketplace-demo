@@ -28,7 +28,11 @@
 .browse-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; gap: 24px; margin-top: 26px; }
 .filters { background: var(--color-panel); padding: 20px; display: grid; gap: 22px; }
 .filters strong { font-size: 20px; }
-.filters a { font-size: 13px; }
+.filters .underline { font-size: 13px; }
+.active-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.active-filters button { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--color-panel); border: 1px solid #aa8be1; font-size: 14px; overflow-wrap: anywhere; }
+.active-filters button:hover { border-color: var(--color-action); color: var(--color-action); }
+.active-filters svg { flex: none; }
 .filters label, .filters legend { font-weight: 700; }
 .shop select, .filters input[type=number] {
     min-width: 0;

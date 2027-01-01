@@ -28,7 +28,7 @@
     "build": "vite build",
     "lint": "eslint resources/js tests/browser *.config.ts",
     "typecheck": "tsc",
-    "test:unit": "vitest run resources/js",
+    "test:unit": "vitest run --dir resources/js",
     "test:e2e": "playwright test"
   }
 }

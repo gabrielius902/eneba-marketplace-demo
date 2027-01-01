@@ -1,6 +1,6 @@
 # Eneba internship 2027 · Implementation plan
 
-Status — Phase 7B local preparation is underway. The GitHub workflow includes a production image smoke test and the Render Blueprint selects a free 30-day PostgreSQL demo. The actual container run, hosted CI, publication and deployment are pending. See [README.md](README.md) for setup and verification.
+Status — Local marketplace features are implemented. The GitHub workflow includes a production image smoke test and the Render Blueprint selects a free 30-day PostgreSQL demo. Container execution, hosted CI, publishing, deployment and submission remain pending. See [README.md](README.md) for setup and verification.
 
 ## What the reviewer should be able to do
 
@@ -66,7 +66,7 @@ The PDF requires all seven areas below. Build one complete purchase path early, 
 
 - GET /api/cart and POST, PATCH, DELETE /api/cart/items with an offer ID in the path for updates/removals. Validate bounded quantities and stock. Recompute totals on the server. Keep the guest cart through refresh and session rotation at sign-in. Clear the session on logout. Cross-device cart sync is out of scope.
 - Implement registration, login, logout and GET /api/me. Use Laravel password hashing, validation, throttling, session regeneration, secure cookies and CSRF protection. Return guests to checkout after successful sign-in. Restrict redirects to internal routes.
-- Test invalid inputs, duplicate registration, wrong passwords, expired sessions, missing CSRF tokens, cart retention, removal and logout. Enforce authentication at API level for checkout and orders.
+- Generate demo logins on the server. Test rejection of supplied addresses, invalid inputs, wrong passwords, expired sessions, missing CSRF tokens, cart retention, removal and logout. Enforce authentication at API level for checkout and orders.
 - Explain session cookies, CSRF and the difference between authentication and order ownership.
 
 ### 6. Complete simulated payment and delivery

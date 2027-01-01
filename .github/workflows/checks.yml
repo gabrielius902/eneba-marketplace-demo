@@ -5,22 +5,18 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: eneba
-          POSTGRES_DB: eneba_test
-          POSTGRES_PASSWORD: disposable-ci
-        ports:
-          - 55432:5432
-        options: >-
-          --health-cmd "pg_isready -U eneba -d eneba_test"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DB_DATABASE: eneba_test
-      DB_PASSWORD: disposable-ci
     steps:
+      - name: Start isolated PostgreSQL with a per-run password
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 32)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          echo "DB_PASSWORD=$POSTGRES_PASSWORD" >> "$GITHUB_ENV"
+          docker run -d --name ci-db -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_USER=eneba -e POSTGRES_DB="$DB_DATABASE" -e POSTGRES_PASSWORD postgres:17
+          timeout 90 bash -c 'until docker exec ci-db pg_isready -h 127.0.0.1 -U eneba -d eneba_test; do sleep 2; done'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -35,11 +31,13 @@ jobs:
           cache: npm
       - run: cp .env.example .env
       - run: composer install --no-interaction --prefer-dist
+      - run: composer audit --locked
       - run: php artisan key:generate
       - run: php artisan marketplace:initialize
       - run: vendor/bin/pint --test
       - run: php artisan test
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:unit
@@ -55,14 +53,21 @@ jobs:
             -e MARKETPLACE_SECRET -e DB_PASSWORD -e DB_DATABASE -e DB_HOST=127.0.0.1 \
             -e DB_PORT=55432 -e DB_USERNAME=eneba -e PORT=8090 \
             -e RENDER_EXTERNAL_URL=https://marketplace.example.test \
+            -e SESSION_ENCRYPT=true -e SESSION_SECURE_COOKIE=true \
             -e INITIALIZE_MARKETPLACE=true marketplace:ci
           trap 'docker logs marketplace; docker rm -f marketplace' EXIT
           base=http://127.0.0.1:8090
           curl --retry 15 --retry-delay 2 --retry-connrefused -fsS "$base/api/health" | jq -e '.status == "ok"'
           curl -fsS "$base/api/home" | jq -e '.products | length == 48'
-          curl -fsS -H 'X-Forwarded-Proto: https' -H 'Host: marketplace.example.test' \
+          curl -fsS -D /tmp/marketplace.headers -H 'X-Forwarded-Proto: https' -H 'Host: marketplace.example.test' \
             "$base/products/ashen-crown-standard-steam-global" > /tmp/marketplace.html
+          grep -Eiq "^Content-Security-Policy: .*frame-ancestors 'none'" /tmp/marketplace.headers
+          grep -Eiq '^Cache-Control: .*no-store' /tmp/marketplace.headers
+          grep -Eiq '^Set-Cookie: .*; secure; httponly; samesite=lax' /tmp/marketplace.headers
           grep -q 'https://marketplace.example.test/build/assets/' /tmp/marketplace.html
           asset=$(docker exec marketplace cat public/build/manifest.json | jq -er '."resources/js/app.tsx".file')
           curl -fsS "$base/build/$asset" -o /dev/null
           docker exec marketplace test ! -f .env
+      - name: Stop disposable PostgreSQL
+        if: always()
+        run: docker rm -fv ci-db

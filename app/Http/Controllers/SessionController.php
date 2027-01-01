@@ -3,10 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class SessionController
@@ -15,21 +16,25 @@ class SessionController
     {
         $this->prepare($request);
         $data = $request->validate([
-            'name' => 'required|string|max:80',
-            'email' => 'required|string|email|max:254|unique:users',
-            'password' => 'required|string|min:8|max:72|confirmed',
+            'name' => ['required', 'string', 'max:80', 'not_regex:/[@\x00]/'],
+            'email' => 'missing',
+            'id' => 'missing',
+            'role' => 'missing',
+            'is_admin' => 'missing',
+            'email_verified_at' => 'missing',
+            'password' => ['required', 'string', 'min:8', 'max:72', 'confirmed', 'not_regex:/\x00/'],
         ]);
 
         if (strlen($data['password']) > 72) {
             throw ValidationException::withMessages(['password' => 'Use at most 72 bytes for your password.']);
         }
 
-        try {
-            // The User model hashes passwords on assignment.
-            $user = User::create($data);
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['email' => 'This email is already registered.']);
-        }
+        // Never look up a visitor-supplied address or accept account authority from the client.
+        $user = User::create([
+            'name' => $data['name'],
+            'email' => 'demo-'.Str::uuid().'@example.test',
+            'password' => Hash::make($data['password']),
+        ]);
 
         Auth::login($user);
         $request->session()->regenerate();
@@ -42,7 +47,7 @@ class SessionController
         $this->prepare($request);
         $credentials = $request->validate([
             'email' => 'required|string|email|max:254',
-            'password' => 'required|string|max:255',
+            'password' => ['required', 'string', 'max:72', 'not_regex:/\x00/'],
         ]);
 
         if (strlen($credentials['password']) > 72 || ! Auth::attempt($credentials)) {

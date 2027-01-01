@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\PurchaseLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -9,11 +10,11 @@ use Illuminate\Validation\ValidationException;
 
 class CartController
 {
-    private const LIMIT = 10;
+    private const LIMIT = PurchaseLimits::PER_OFFER;
 
     public function show(Request $request): JsonResponse
     {
-        return $this->respond($request, $this->summary($request->session()->get('cart', [])));
+        return $this->respond($request, $this->summary($request->session()->get('cart', []), $request->user()?->id));
     }
 
     public function store(Request $request): JsonResponse
@@ -40,13 +41,16 @@ class CartController
     {
         $cart = $request->session()->get('cart', []);
         $cart[$offer] = $quantity;
-        $summary = $this->summary($cart);
+        $summary = $this->summary($cart, $request->user()?->id);
         $item = collect($summary['items'])->firstWhere('id', $offer);
         if (! $item) {
             throw ValidationException::withMessages(['offer_id' => 'Unknown seller offer.']);
         }
         if (! $item->available) {
-            throw ValidationException::withMessages(['quantity' => 'This quantity is unavailable. Check the stock and try again.']);
+            throw ValidationException::withMessages(['quantity' => $item->reason]);
+        }
+        if ($summary['notice'] && $quantity > $request->session()->get("cart.$offer", 0)) {
+            throw ValidationException::withMessages(['quantity' => $summary['notice']]);
         }
 
         return $this->respond($request, $summary);
@@ -71,8 +75,9 @@ class CartController
         return $this->show($request);
     }
 
-    private function summary(array $cart): array
+    private function summary(array $cart, ?int $buyer): array
     {
+        $remaining = PurchaseLimits::remaining($buyer);
         $items = DB::table('offers as o')
             ->join('products as p', 'p.id', '=', 'o.product_id')
             ->join('sellers as s', 's.id', '=', 'o.seller_id')
@@ -83,18 +88,26 @@ class CartController
             ->groupBy('o.id', 'p.id', 's.id')->orderBy('o.id')
             ->select(['o.id', 'o.price', 'p.title', 'p.edition', 'p.platform', 'p.region', 'p.cover', 's.name as seller'])
             ->selectRaw('case when o.active then count(k.id) else 0 end as stock')
-            ->get()->map(function ($item) use ($cart) {
+            ->get()->map(function ($item) use ($cart, $remaining) {
                 $item->quantity = $cart[$item->id];
-                $item->limit = min(self::LIMIT, $item->stock);
+                $allowance = $remaining['offers'][$item->id] ?? self::LIMIT;
+                $item->limit = min($allowance, $item->stock);
                 $item->available = $item->quantity <= $item->limit;
+                $item->reason = $item->available ? null : ($item->quantity > $item->stock
+                    ? "Only {$item->stock} in stock. Reduce the quantity or remove this offer."
+                    : "Your 24-hour limit allows {$allowance} more from this offer. Choose another seller or reduce the quantity.");
 
                 return $item;
             });
 
+        $overLimit = $items->sum('quantity') > $remaining['total'];
+
         return [
             'items' => $items,
+            'remaining' => $remaining['total'],
+            'notice' => $overLimit ? "You can buy {$remaining['total']} more keys in this 24-hour window. Remove items or try later." : null,
             'total' => $items->sum(fn ($item) => $item->available ? $item->quantity * $item->price : 0),
-            'ready' => $items->isNotEmpty() && $items->every('available'),
+            'ready' => $items->isNotEmpty() && $items->every('available') && ! $overLimit,
         ];
     }
 }

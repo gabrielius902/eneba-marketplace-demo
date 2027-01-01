@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import { Price, SellerRow } from './ProductCard';
 import type { Game, Offer, Results } from './catalog';
 import '../css/catalog.css';
@@ -12,7 +12,7 @@ function useResource<T>(url: string): { data?: T; error?: number } {
         fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
             .then(async response => {
                 if (!response.ok) {
-                    setResult({ url, error: response.status });
+                    if (!controller.signal.aborted) setResult({ url, error: response.status });
                     return;
                 }
                 const data = await response.json();
@@ -41,6 +41,14 @@ export function CatalogPage({ games, renderCard }: { games: Game[]; renderCard: 
     const [params, setParams] = useSearchParams();
     const { data, error } = useResource<Results>('/api/products?' + params);
     const [expanded, setExpanded] = useState(false);
+    const prices = useRef<HTMLFormElement>(null);
+    const activeFilters = [
+        ['platform', params.get('platform')],
+        ['region', params.get('region')],
+        ['min', params.get('min') && 'From €' + euros(params.get('min'))],
+        ['max', params.get('max') && 'Up to €' + euros(params.get('max'))],
+        ['discount', params.get('discount') === '1' ? 'Deals only' : null],
+    ] as const;
 
     function update(changes: Record<string, string>) {
         const next = new URLSearchParams(params);
@@ -61,7 +69,10 @@ export function CatalogPage({ games, renderCard }: { games: Game[]; renderCard: 
             </button>
             <aside className={expanded ? 'filters expanded' : 'filters'}>
                 <div className="flex items-center justify-between"><strong>Filters</strong>
-                    <Link to="/store" className="underline">Reset all</Link>
+                    <button className="underline" onClick={() => {
+                        prices.current?.reset();
+                        update({ platform: '', region: '', min: '', max: '', discount: '' });
+                    }}>Clear filters</button>
                 </div>
                 {(['platform', 'region'] as const).map(field => <label key={field}>
                     {field === 'platform' ? 'Platform' : 'Region'}
@@ -71,7 +82,7 @@ export function CatalogPage({ games, renderCard }: { games: Game[]; renderCard: 
                             <option key={value}>{value}</option>)}
                     </select>
                 </label>)}
-                <form key={params.toString()} onSubmit={event => {
+                <form ref={prices} key={JSON.stringify([params.get('min'), params.get('max')])} onSubmit={event => {
                     event.preventDefault();
                     const values = new FormData(event.currentTarget);
                     const cents = (field: string) => values.get(field) ? String(Math.round(Number(values.get(field)) * 100)) : '';
@@ -92,8 +103,14 @@ export function CatalogPage({ games, renderCard }: { games: Game[]; renderCard: 
                 </label>
             </aside>
             <section className="min-w-0">
+                {activeFilters.some(([, label]) => label) && <div className="active-filters">
+                    {activeFilters.map(([field, label]) => label && <button key={field}
+                        aria-label={'Remove filter ' + label} onClick={() => update({ [field]: '' })}>
+                        {label}<X size={15} aria-hidden="true"/>
+                    </button>)}
+                </div>}
                 <div className="sort-bar">
-                    <strong aria-live="polite">{data ? data.total + ' results' : 'Games'}</strong>
+                    <strong aria-live="polite">{data ? data.total + (data.total === 1 ? ' result' : ' results') : 'Games'}</strong>
                     <select aria-label="Sort games" value={params.get('sort') ?? 'relevance'}
                         onChange={event => update({ sort: event.target.value })}>
                         <option value="relevance">Relevance</option>

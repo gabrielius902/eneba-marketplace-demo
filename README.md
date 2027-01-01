@@ -1,5 +1,7 @@
 # Digital games marketplace
 
+Read the [security review and release checks](SECURITY.md) before publishing. Use fictional account details. Checkout allows ten attempts per buyer per minute, including declines and validation failures.
+
 Open http://127.0.0.1:8000/ for the PostgreSQL storefront. Upcoming work is documented in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## Start on the prepared Windows machine
@@ -76,30 +78,33 @@ For disposable test storage only, roll back each migration separately with `php 
 ## Catalog and seller comparison
 
 - Open /store or choose Games. Platform, region, EUR bounds, deals, sorting and pagination are reflected in the URL. Prices are inclusive and apply to the cheapest available offer. Sold-out variants sort last by price and are excluded by price and deal filters.
+- Applied filters appear above the results, even when the mobile filter panel is closed. Remove one at a time or choose Clear filters to retain the current search and sort. Apply price commits the draft EUR values to the URL.
 - GET /api/products accepts q, platform, region, min and max in integer cents, discount=1, sort, page and per_page (1–48, default 16). Sort options are relevance, price_asc, price_desc, title and newest. The JSON fields are products, page, pages and total. Invalid ranges and unsupported sorts return 422.
 - Search suggestions use the same endpoint after 250 ms. Use the arrow keys to select a suggestion or Enter to see all matches. Relevance prioritizes exact titles, prefixes and literal substrings. For queries of three or more characters PostgreSQL word_similarity also accepts scores of at least 0.45. Try /store?q=Ashn+Crown or /store?platform=Steam&max=2500&sort=price_asc.
 - GET /api/products/{slug} returns one variant with available sellers or 404. Open /products/ashen-crown-standard-steam-global to compare prices. The chosen offer ID travels with the cart item.
 
 ## Accounts and cart
 
-The browser uses same-origin Laravel sessions backed by PostgreSQL. No additional migrations are needed after Phase 3. Use a fresh demo password and test email. Set APP_ENV=production, APP_DEBUG=false and SESSION_SECURE_COOKIE=true on an HTTPS deployment. Use a stable APP_KEY and a shared lock-capable cache such as the database store. Session access is serialized so concurrent requests cannot silently overwrite the same cart.
+The browser uses same-origin Laravel sessions backed by PostgreSQL. Register with a nickname and a unique demo password. Save the generated `demo-…@example.test` login shown after registration and in Account. It does not receive email and there is no password recovery. Existing accounts keep their previous logins. No schema change is required. Set APP_ENV=production, APP_DEBUG=false and SESSION_SECURE_COOKIE=true on an HTTPS deployment. Use a stable APP_KEY and a shared lock-capable cache such as the database store. Session access is serialized so concurrent requests cannot silently overwrite the same cart.
 
 The session routes in routes/web.php use Laravel's cookie and request-forgery middleware. The initial page sets XSRF-TOKEN. React sends the decoded cookie in X-XSRF-TOKEN on requests. Sanctum checks the web session for private routes. The app does not issue personal access tokens.
 
 | Endpoint | Behavior |
 | --- | --- |
-| POST /api/register | Accept name, email, password and password_confirmation. Sign in on success. Five requests per minute per IP. |
-| POST /api/login | Accept email and password. Ten requests per minute per IP. Both flows rotate the session ID while keeping the cart. |
+| POST /api/register | Send name, password and password_confirmation. A client-supplied email is rejected. Returns the generated login in the email field and signs in immediately. Five requests per minute per IP. |
+| POST /api/login | Send the saved login as email and supply the password. Ten requests per minute per IP. Both flows rotate the session ID while keeping the cart. |
 | GET /api/me and POST /api/logout | Return the signed-in profile or invalidate the session, including the cart. |
-| GET /api/cart | Return items, ready and total in cents. |
+| GET /api/cart | Return items, ready, total in cents, remaining daily units before this cart and any notice. Each item includes its limit and a reason if blocked. |
 | POST /api/cart/items | Add offer_id with optional quantity, default one. Repeated additions combine quantities. |
 | PATCH or DELETE /api/cart/items/{offer} | Set an absolute quantity or remove the selected offer. |
-| GET /api/checkout | Protected order review with live seller prices and quantities. |
+| GET /api/checkout | Protected order review with current prices, stock and the buyer's remaining allowances. Edit cart opens the same controls used throughout the store. |
 | POST /api/checkout | Simulate approval or decline. Requires the reviewed items, a UUID retry token and an outcome. |
 | GET /api/orders | Protected order summaries for the current buyer. Sample orders with no owner are excluded. |
 | GET /api/orders/{id} | Completed order snapshots and demo keys, visible only to the buyer. Missing and other buyers' orders both return 404. |
 
-Cart quantities range from one to the smaller of ten or available stock. Adding items does not reserve stock. The server loads current prices, rejects excessive quantities and flags stale lines. Unavailable lines are excluded from totals and prevent checkout until corrected or removed. The session survives page reloads and expires after 120 minutes of inactivity by default. There is no cross-device synchronization. Private APIs return 401 for anonymous JSON requests. Browser visits to /checkout and /orders lead to /login and return to the requested page after authentication. The allowlist also permits numeric order detail paths under /orders.
+The cart holds up to two keys per seller offer and five in total, subject to stock. Adding items does not reserve stock. The server loads current prices, rejects excessive quantities and flags stale lines. Unavailable lines are excluded from totals and prevent checkout until corrected or removed. The session survives page reloads and expires after 120 minutes of inactivity by default. There is no cross-device synchronization. Private APIs return 401 for anonymous JSON requests. Browser visits to /checkout and /orders lead to /login and return to the requested page after authentication. The allowlist also permits numeric order detail paths under /orders.
+
+Checkout counts completed purchases by the signed-in buyer over the previous 24 hours. The same two-per-offer and five-total limits apply across sessions and orders. A limit violation returns 422 and preserves the cart. Declines and matching retries consume no additional units. Each purchase falls outside the window exactly 24 hours after its timestamp. Other accounts have independent allowances.
 
 ## Simulated checkout and delivery
 
@@ -119,7 +124,12 @@ The tests commit purchases to `eneba_test`. After each run, `tests/Support/clean
 
 ## Storefront walkthrough
 
-The React entry point renders Storefront on / and keeps /system/status separate. HomeController supplies the PostgreSQL data through GET /api/home. Select Steam, open Ashen Crown, compare two offers and add the second one. The cart should show Arcade Shop and €22.49. Increase the quantity to two, refresh, open Cart and select Checkout. Register a demo account and check the €44.98 review total. Sign out from the account menu and confirm the cart is empty. Favorites still live in React memory until refresh.
+The React entry point renders Storefront on / and keeps /system/status separate. HomeController supplies the PostgreSQL data through GET /api/home.
+
+1. On a freshly seeded catalog, select Steam, favorite Ashen Crown, compare both sellers and add Arcade Shop at €22.49. Increase the quantity to two, refresh, open Cart and select Checkout.
+2. Register a demo account. Copy the generated login, check the €44.98 total and use Edit cart to adjust quantities. Favorites survive navigation, refresh and sign-in in this tab. The browser stores only product IDs in session storage. If storage is unavailable, favorites last until refresh.
+3. Simulate a decline and confirm the cart is intact. Then approve the payment and check the two distinct demo keys. The per-offer allowance for Arcade Shop on this variant is now exhausted for this buyer.
+4. Sign out and confirm the cart and favorites are empty. Sign back in with the saved login and reopen the same order from Order history. Only that buyer can view the receipt.
 
 The reference was the English EU / EUR version of [Eneba](https://www.eneba.com/) and its [game store](https://www.eneba.com/store/games). Private captures remain outside source control. The product, cart and sign-in references returned verification screens, so their layouts and the checkout review are inferred. The page omits cookie prompts, location prompts and countdown overlays. Platform shortcuts replace gift cards to match the game catalog.
 

@@ -4,6 +4,7 @@ use App\Actions\CompleteCheckout;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -23,6 +24,8 @@ try {
         'items' => [['offer_id' => $offer, 'price' => 100, 'quantity' => 1]],
     ], [$offer => 1]);
     echo 'created';
+} catch (ValidationException $error) {
+    echo isset($error->errors()['items']) ? '422 Purchase limit' : 'Unexpected validation error';
 } catch (HttpException $error) {
     echo $error->getStatusCode().' '.$error->getMessage();
 }

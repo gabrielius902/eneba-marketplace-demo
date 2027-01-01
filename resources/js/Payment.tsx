@@ -31,6 +31,9 @@ export function Payment({ cart, busy }: { cart: Cart; busy: boolean }) {
             }
             if (reason instanceof SessionError && reason.status === 402) {
                 setMessage('Simulated payment declined. Your cart is unchanged.');
+            } else if (reason instanceof SessionError && [422, 429].includes(reason.status)) {
+                if (reason.status === 422) setRetry(undefined);
+                setMessage(reason.message);
             } else if (reason instanceof SessionError && reason.status === 419) {
                 setStale(true);
                 setMessage(reason.message);
@@ -47,6 +50,7 @@ export function Payment({ cart, busy }: { cart: Cart; busy: boolean }) {
     return <div className="payment">
         <h2>Simulated payment</h2>
         <p>No money will be charged. Demo keys cannot be redeemed.</p>
+        <p>Per account, you can buy 2 keys per seller offer and 5 in total over any 24 hours.</p>
         {message && <p role="alert">{message}</p>}
         {stale ? <button className="primary" onClick={() => window.location.reload()}>Refresh review</button> : <>
             <button disabled={pending || busy} className="primary" onClick={() => pay('approve')}>

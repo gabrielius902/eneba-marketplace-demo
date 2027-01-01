@@ -18,6 +18,15 @@
     overflow-wrap: anywhere;
 }
 .auth-box { width: min(460px, 100% - 32px); }
+.demo-welcome { max-width: 640px; margin: 20px auto; padding: 18px; background: var(--color-panel); }
+.demo-welcome label { font-weight: 700; }
+.login-details { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: end; text-align: left; }
+.login-details button { display: grid; place-items: center; height: 44px; margin-bottom: 8px; background: var(--color-ink); color: #65dfcf; }
+.login-details button:hover { color: var(--color-action); }
+.login-details span { grid-column: 1 / -1; color: #65dfcf; font-size: 14px; }
+.private-page [role=alert], .cart-item [role=alert] { color: #ffda80; }
+.demo-welcome p { color: #e4d7ff; font-size: 14px; }
+.demo-login { width: 100%; min-width: 0; display: block; padding: 10px; margin: 8px 0; color: #65dfcf; background: var(--color-ink); font-size: 16px; }
 .auth-box, .auth-box form, .account-menu, .private-page { display: grid; gap: 18px; }
 .auth-box h1, .private-page h1 { font-size: 28px; font-weight: 800; }
 .auth-box p, .private-page p { color: #e4d7ff; font-size: 15px; }

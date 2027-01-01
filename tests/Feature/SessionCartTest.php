@@ -11,18 +11,20 @@ beforeEach(function () {
     expect(DB::selectOne('SELECT current_database() AS name')->name)->toBe('eneba_test');
     $this->offer = DB::table('offers as o')->join('products as p', 'p.id', '=', 'o.product_id')
         ->where('p.slug', 'ashen-crown-standard-steam-global')->where('o.price', 2249)->value('o.id');
-    $this->credentials = ['email' => 'player@example.test', 'password' => 'demo-password'];
+    $this->credentials = ['email' => 'player@example.test', 'password' => bin2hex(random_bytes(16))];
 });
 
 it('preserves the seller selection during registration and clears it on logout', function () {
     $this->postJson('/api/cart/items', ['offer_id' => $this->offer, 'price' => 1])
         ->assertOk()->assertJsonPath('total', 2249);
     $session = session()->getId();
-    $this->postJson('/api/register', $this->credentials + [
-        'name' => 'Player', 'password_confirmation' => 'demo-password',
-    ])->assertCreated()->assertJsonMissingPath('password');
+    $login = $this->postJson('/api/register', [
+        'password' => $this->credentials['password'],
+        'name' => 'Player', 'password_confirmation' => $this->credentials['password'],
+    ])->assertCreated()->assertJsonMissingPath('password')->json('email');
+    expect($login)->toMatch('/^demo-[a-f0-9-]{36}@example\.test$/');
     expect(session()->getId())->not->toBe($session);
-    expect(Hash::check('demo-password', User::whereEmail($this->credentials['email'])->first()->password))->toBeTrue();
+    expect(Hash::check($this->credentials['password'], User::whereEmail($login)->first()->password))->toBeTrue();
     $this->getJson('/api/me')->assertOk()->assertJsonPath('name', 'Player');
     $this->getJson('/api/checkout')->assertOk()->assertJsonPath('items.0.seller', 'Arcade Shop');
     $this->postJson('/api/logout')->assertOk();
@@ -30,7 +32,7 @@ it('preserves the seller selection during registration and clears it on logout',
     $this->getJson('/api/cart')->assertJsonPath('items', []);
 });
 
-it('rejects invalid registration, duplicate emails and invalid credentials', function () {
+it('rejects invalid registration, custom login addresses and invalid credentials', function () {
     User::factory()->create($this->credentials);
     $this->postJson('/api/register', ['email' => 'PLAYER@example.test', 'password' => 'bad'])
         ->assertUnprocessable()->assertJsonValidationErrors(['email', 'name', 'password']);
@@ -63,15 +65,16 @@ it('lists only the signed-in buyer’s orders without internal tokens', function
 });
 
 it('recalculates prices and validates aggregated quantities and live stock', function () {
-    $item = ['offer_id' => $this->offer, 'quantity' => 2];
-    $this->postJson('/api/cart/items', $item)->assertOk()->assertJsonPath('total', 4498);
-    $this->postJson('/api/cart/items', $item)->assertJsonPath('items.0.quantity', 4);
+    $item = ['offer_id' => $this->offer, 'quantity' => 1];
+    $this->postJson('/api/cart/items', $item)->assertOk()->assertJsonPath('total', 2249);
+    $this->postJson('/api/cart/items', $item)->assertJsonPath('items.0.quantity', 2);
     $this->postJson('/api/cart/items', $item)->assertUnprocessable();
     $url = '/api/cart/items/'.$this->offer;
     $this->patchJson($url, ['quantity' => 0])->assertUnprocessable();
-    $this->patchJson($url, ['quantity' => 3])->assertJsonPath('total', 6747);
+    $this->patchJson($url, ['quantity' => 3])->assertUnprocessable();
+    $this->patchJson($url, ['quantity' => 2])->assertJsonPath('total', 4498);
     DB::table('offers')->where('id', $this->offer)->update(['price' => 100]);
-    $this->getJson('/api/cart')->assertJsonPath('total', 300);
+    $this->getJson('/api/cart')->assertJsonPath('total', 200);
     DB::table('offers')->where('id', $this->offer)->update(['active' => false]);
     $this->getJson('/api/cart')->assertJsonPath('ready', false)->assertJsonPath('total', 0);
     $this->deleteJson($url)->assertJsonPath('items', []);

@@ -46,6 +46,21 @@ it('returns no matches for unrelated or literal wildcard input', function (strin
     $this->getJson('/api/products?q='.urlencode($term))->assertOk()->assertJsonPath('total', 0);
 })->with(['%', '_', 'zzzzzzzzz']);
 
+it('binds quoted product names as data in search and ranking', function () {
+    $title = "Pilot's Choice";
+    DB::table('products')->where('position', 1)->update(['title' => $title]);
+    DB::enableQueryLog();
+    $this->getJson('/api/products?'.http_build_query(['q' => $title]))->assertOk()
+        ->assertJsonPath('products.0.title', fn ($value) => str_starts_with($value, $title));
+    $queries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'word_similarity'));
+    DB::disableQueryLog();
+    expect($queries)->not->toBeEmpty();
+    foreach ($queries as $query) {
+        expect(strtolower($query['query']))->not->toContain(strtolower($title))
+            ->and($query['bindings'])->toContain(strtolower($title));
+    }
+});
+
 it('rejects invalid filters', function (string $params) {
     $this->getJson('/api/products?'.$params)->assertUnprocessable();
 })->with(['page=0', 'min=-1', 'max=1&min=2', 'sort=SQL', 'per_page=49', 'q[]=bad']);

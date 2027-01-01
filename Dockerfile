@@ -12,7 +12,9 @@ RUN apt-get update \
     && docker-php-ext-install pdo_pgsql \
     && rm -rf /var/lib/apt/lists/* \
     && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
-    && a2enmod rewrite \
+    && a2enmod rewrite headers \
+    && printf 'ServerTokens Prod\nServerSignature Off\nHeader always set X-Content-Type-Options "nosniff"\nLimitRequestBody 65536\n' > /etc/apache2/conf-enabled/marketplace.conf \
+    && echo 'expose_php=Off' > "$PHP_INI_DIR/conf.d/marketplace.ini" \
     && sed -i 's|DocumentRoot /var/www/html|DocumentRoot /var/www/html/public|' /etc/apache2/sites-available/000-default.conf
 
 FROM base AS backend

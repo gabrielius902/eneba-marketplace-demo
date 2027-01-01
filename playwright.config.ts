@@ -8,11 +8,13 @@ export default defineConfig({
         url: 'http://127.0.0.1:8011/up',
         env: {
             APP_ENV: 'testing',
+            APP_DEBUG: 'false',
             DB_CONNECTION: 'pgsql',
             DB_HOST: '127.0.0.1',
             DB_DATABASE: 'eneba_test',
             DB_URL: '',
             SESSION_DRIVER: 'database',
+            SESSION_ENCRYPT: 'true',
         },
     },
 });

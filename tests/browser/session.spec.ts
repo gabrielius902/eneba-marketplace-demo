@@ -1,15 +1,29 @@
 import { execFileSync } from 'node:child_process';
 import { test, expect, type Page } from '@playwright/test';
 
+declare global {
+    interface Window {
+        recordPolicyViolation(directive: string): Promise<void>;
+    }
+}
+
 for (const width of [390, 1440]) {
     test(`purchase and recover two keys at ${width}px`, async ({ page }) => {
         test.setTimeout(90000);
-        const email = 'demo-' + crypto.randomUUID() + '@example.test';
+        const buyer = { login: '' };
+        const violations: string[] = [];
+        await page.exposeFunction('recordPolicyViolation', (directive: string) => violations.push(directive));
+        await page.addInitScript(() => {
+            document.addEventListener('securitypolicyviolation', event => {
+                void window.recordPolicyViolation(event.effectiveDirective);
+            });
+        });
         try {
             await page.setViewportSize({ width, height: 900 });
-            await purchase(page, email);
+            await purchase(page, buyer);
+            expect(violations).toEqual([]);
         } finally {
-            execFileSync('php', ['tests/Support/cleanup-browser.php', email], {
+            if (buyer.login) execFileSync('php', ['tests/Support/cleanup-browser.php', buyer.login], {
                 env: { ...process.env, APP_ENV: 'testing', DB_CONNECTION: 'pgsql',
                     DB_HOST: '127.0.0.1', DB_DATABASE: 'eneba_test', DB_URL: '' },
             });
@@ -26,7 +40,7 @@ async function checkWidths(page: Page) {
     }
 }
 
-async function purchase(page: Page, email: string) {
+async function purchase(page: Page, buyer: { login: string }) {
     const password = crypto.randomUUID();
     await page.goto('/');
     await expect(page.getByRole('article').first()).toBeVisible();
@@ -39,6 +53,7 @@ async function purchase(page: Page, email: string) {
         await search.press('Enter');
     }
     await expect(page).toHaveURL(/\/store\?/);
+    await page.getByRole('article').first().getByRole('button', { name: /^Favorite Ashen Crown/ }).click();
     await page.getByRole('article').first().getByRole('button', { name: /^Ashen Crown/ }).click();
     await expect(page.getByText('Pixel Market')).toBeVisible();
     await page.getByRole('button', { name: 'Add to cart from Arcade Shop' }).click();
@@ -53,15 +68,27 @@ async function purchase(page: Page, email: string) {
     await expect(page).toHaveURL(/login\?next=/);
     await page.getByRole('link', { name: 'Create account' }).click();
     await page.getByLabel('Display name').fill('Browser test buyer');
-    await page.getByLabel('Email', { exact: true }).fill(email);
+    await expect(page.locator('input[name=email]')).toHaveCount(0);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
     await page.getByRole('button', { name: 'Register', exact: true }).click();
-    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page).toHaveURL(/\/checkout#welcome$/);
+    const profile = await page.request.get('/api/me', { headers: { Accept: 'application/json' } });
+    expect(profile.status()).toBe(200);
+    buyer.login = (await profile.json()).email;
+    const login = page.getByLabel('Save your demo login');
+    await expect(login).toHaveValue(/^demo-[a-f0-9-]{36}@example\.test$/);
+    const email = await login.inputValue();
+    expect(email === buyer.login).toBe(true);
+    await page.getByRole('button', { name: 'Copy demo login' }).click();
+    await expect(page.locator('.login-details [aria-live]')).toHaveText(/Login copied|Login selected/);
+    await page.getByRole('button', { name: 'Favorites', exact: true }).click();
+    await expect(dialog).toContainText('Ashen Crown');
+    await page.keyboard.press('Escape');
     await expect(page.locator('main')).toContainText('Arcade Shop');
     await checkWidths(page);
     await expect(page.locator('main')).toContainText('€44.98');
-    await page.getByLabel('Cart', { exact: true }).click();
+    await page.getByRole('button', { name: 'Edit cart' }).click();
     await dialog.getByLabel('Decrease quantity').click();
     await expect(page.locator('main')).toContainText('€22.49');
     await dialog.getByLabel('Increase quantity').click();
@@ -92,8 +119,12 @@ async function purchase(page: Page, email: string) {
     await expect(dialog).toContainText('Your cart is empty');
     await page.keyboard.press('Escape');
     await page.getByLabel('Account', { exact: true }).click();
+    await expect(dialog.getByLabel('Save your login before signing out')).toHaveValue(email);
     await dialog.getByText('Sign out').click();
     await expect(page).toHaveURL(/:8011\/$/);
+    await page.getByRole('button', { name: 'Favorites', exact: true }).click();
+    await expect(dialog).toContainText('No favorites yet.');
+    await page.keyboard.press('Escape');
     await page.getByLabel('Cart', { exact: true }).click();
     await expect(dialog).toContainText('Your cart is empty');
 
@@ -101,7 +132,7 @@ async function purchase(page: Page, email: string) {
     await page.goto(receipt);
     await expect(page).toHaveURL(/\/login/);
     await page.goto('/login?next=https://example.invalid');
-    await page.getByLabel('Email', { exact: true }).fill(email);
+    await page.getByLabel('Demo login', { exact: true }).fill(email);
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(page).toHaveURL(/:8011\/$/);

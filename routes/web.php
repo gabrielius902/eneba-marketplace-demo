@@ -28,7 +28,7 @@ Route::prefix('api')->middleware('cache.headers:private;no_store')->group(functi
         Route::get('/me', [SessionController::class, 'me']);
         Route::post('/logout', [SessionController::class, 'logout']);
         Route::get('/checkout', [CartController::class, 'show']);
-        Route::post('/checkout', CheckoutController::class);
+        Route::post('/checkout', CheckoutController::class)->middleware('throttle:10,1,checkout');
         Route::get('/orders', [OrderController::class, 'index']);
         Route::get('/orders/{order}', [OrderController::class, 'show'])->where('order', '[1-9][0-9]{0,17}');
     });

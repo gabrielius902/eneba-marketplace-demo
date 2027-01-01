@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 export type User = { id: number; name: string; email: string };
 export type Item = {
     id: number; title: string; seller: string; edition: string; region: string; platform: string;
-    cover: string; price: number; quantity: number; available: boolean; limit: number;
+    cover: string; price: number; quantity: number; available: boolean; limit: number; reason: string | null;
 };
-export type Cart = { items: Item[]; ready: boolean; total: number };
+export type Cart = { items: Item[]; ready: boolean; total: number; remaining: number; notice: string | null };
 export type Order = { id: number; status: string; total: number; created_at: string | null };
 
 export class SessionError extends Error {

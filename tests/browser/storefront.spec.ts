@@ -44,8 +44,35 @@ test('favorites and keyboard navigation', async ({ page }) => {
     const save = page.getByRole('button', { name: /^Favorite Block Rush/ });
     await save.first().press('Enter');
     await expect(save.first()).toHaveAttribute('aria-pressed', 'true');
+    await page.reload();
+    await expect(save.first()).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Favorites', exact: true }).click();
     await expect(page.getByRole('dialog')).toContainText('Block Rush');
+    await page.getByRole('button', { name: /^Remove favorite Block Rush/ }).click();
+    await expect(page.getByRole('dialog')).toContainText('No favorites yet.');
+});
+
+test('mobile filters preserve search, sorting and price edits across navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto('/store?q=Ashen');
+    await expect(page.getByRole('article').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await page.getByLabel('Maximum price').fill('21.24');
+    await page.getByRole('combobox', { name: 'Platform' }).selectOption('Steam');
+    await page.getByRole('combobox', { name: 'Region' }).selectOption('Global');
+    await page.getByLabel('Sort games').selectOption('price_asc');
+    await expect(page.getByLabel('Maximum price')).toHaveValue('21.24');
+    await page.getByRole('button', { name: 'Apply price' }).click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page).toHaveURL(/max=2124/);
+    await page.getByRole('button', { name: 'Remove filter Up to €21.24' }).click();
+    await expect(page).not.toHaveURL(/max=/);
+    await page.goBack();
+    await expect(page.getByLabel('Maximum price')).toHaveValue('21.24');
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page).toHaveURL(/store\?q=Ashen&sort=price_asc$/);
+    await expect(page.getByRole('article')).toHaveCount(5);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
 test('failed homepage can be retried', async ({ page }) => {

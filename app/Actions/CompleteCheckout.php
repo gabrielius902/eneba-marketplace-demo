@@ -35,6 +35,8 @@ class CompleteCheckout
                 return null;
             }
 
+            PurchaseLimits::check($buyer, $items);
+
             // Lock in the same order across buyers. Re-read stock after waiting on another sale.
             $offers = DB::table('offers as o')
                 ->join('products as p', 'p.id', '=', 'o.product_id')

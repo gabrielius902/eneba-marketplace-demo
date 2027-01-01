@@ -3,7 +3,7 @@ import { CatalogPage, ProductPage } from './CatalogPage';
 import { useEffect, useRef, useState } from 'react';
 import { Info, X } from 'lucide-react';
 import Header from './Header';
-import { AccountMenu, AuthPage, CartContents, PrivatePage } from './Account';
+import { AccountMenu, AuthPage, CartContents, DemoLogin, PrivatePage } from './Account';
 import { OrderDetails } from './Payment';
 import { api, useCart, type User } from './session';
 import ProductCard from './ProductCard';
@@ -23,7 +23,16 @@ export default function Storefront() {
     const order = useMatch('/orders/:id');
     const browsing = useMatch('/store');
     const [panel, setPanel] = useState<Panel | null>(null);
-    const [favorites, setFavorites] = useState<number[]>([]);
+    const [favorites, setFavorites] = useState<number[]>(() => {
+        try {
+            const ids: unknown = JSON.parse(sessionStorage.getItem('favoriteProducts') ?? '[]');
+            return Array.isArray(ids) ? ids.filter(Number.isSafeInteger) : [];
+        } catch { return []; }
+    });
+    useEffect(() => {
+        try { sessionStorage.setItem('favoriteProducts', JSON.stringify(favorites)); }
+        catch { /* Keep in-memory favorites when browser storage is disabled. */ }
+    }, [favorites]);
     const cart = useCart(location.pathname === '/checkout');
     const [user, setUser] = useState<User | null>(null);
     const path = location.pathname;
@@ -69,6 +78,7 @@ export default function Storefront() {
     }
 
     function open(game: Game) {
+        setPanel(null);
         navigate('/products/' + game.slug);
     }
 
@@ -107,9 +117,14 @@ export default function Storefront() {
             signedIn={Boolean(user)} count={cart.cart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0}
             onPanel={setPanel} />
         <main className="storefront">
+            {user && location.hash === '#welcome' && <aside className="wrap demo-welcome">
+                <DemoLogin login={user.email} label="Save your demo login"/>
+                <p>You’ll need this login and your password to return. You can find it under Account while signed in.</p>
+            </aside>}
             {authForm ? <AuthPage key={path} register={path === '/register'} next={params.get('next')}/>
                 : order?.params.id ? <OrderDetails key={path} id={order.params.id}/>
-                : privatePage ? <PrivatePage key={path} orders={path === '/orders'} cart={cart.cart} cartError={cart.error} busy={cart.busy}/>
+                : privatePage ? <PrivatePage key={path} orders={path === '/orders'} cart={cart.cart} cartError={cart.error}
+                    busy={cart.busy} edit={() => setPanel('cart')}/>
                 : failed ? <section role="alert" className="wrap empty">
                 Could not load games. <button className="primary" onClick={() => window.location.reload()}>Retry</button>
             </section> : !home ? <div className="wrap empty" role="status">Loading games…</div> : product?.params.slug
@@ -137,9 +152,15 @@ export default function Storefront() {
             <h2 id="dialog-title">{panelTitle}</h2>
             {panel === 'info' && <p>This internship demo uses sample games, offers and recommendations. Prices and cashback are illustrative. No real purchases or keys.</p>}
             {panel === 'account' && <AccountMenu user={user}/>}
-            {panel === 'favorites' && (favorites.length === 0 ? <p>No favorites yet.</p> :
-                games.filter(g => favorites.includes(g.id)).map(g =>
-                    <button className="saved" key={g.id} onClick={() => open(g)}>{g.title}</button>))}
+            {panel === 'favorites' && (failed ? <p>Unable to load favorites. Please refresh.</p>
+                : !home ? <p>Loading favorites…</p>
+                : !favorites.some(id => byId.has(id)) ? <p>No favorites yet.</p>
+                : games.filter(g => favorites.includes(g.id)).map(g =>
+                    <div className="flex items-center gap-2" key={g.id}>
+                        <button className="saved" onClick={() => open(g)}>{g.title}</button>
+                        <button className="p-3" aria-label={'Remove favorite ' + g.title}
+                            onClick={() => setFavorites(ids => ids.filter(id => id !== g.id))}><X size={18}/></button>
+                    </div>))}
             {panel === 'cart' && <CartContents {...cart}/>}
         </dialog>
     </>;

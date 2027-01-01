@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\CompleteCheckout;
+use App\Actions\PurchaseLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -13,10 +14,12 @@ class CheckoutController
         $data = $request->validate([
             'token' => 'required|uuid',
             'outcome' => 'required|in:approve,decline',
-            'items' => 'required|array|list|min:1',
+            'user_id' => 'missing',
+            'buyer_id' => 'missing',
+            'items' => 'required|array|list|min:1|max:'.PurchaseLimits::TOTAL,
             'items.*' => 'array:offer_id,quantity,price',
             'items.*.offer_id' => 'required|integer|min:1|distinct',
-            'items.*.quantity' => 'required|integer|between:1,10',
+            'items.*.quantity' => 'required|integer|between:1,'.PurchaseLimits::PER_OFFER,
             'items.*.price' => 'required|integer|between:1,2147483647',
         ]);
 
