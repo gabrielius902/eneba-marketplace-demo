@@ -5,7 +5,7 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-FROM php:8.4-apache-bookworm@sha256:98d1970c5c3496f512afbc95e9aca9f7f6aaf901a54429e5dca31c07ab139c24 AS base
+FROM php:8.6-apache-bookworm@sha256:705a34b1d8e634ebc58377be8747993553dfad5cdb9fbbd709cb4ec0aab3cb80 AS base
 WORKDIR /var/www/html
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev libexpat1 \
